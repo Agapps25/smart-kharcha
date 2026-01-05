@@ -14,11 +14,10 @@ class AppTheme {
       onPrimary: Colors.white,
       onSecondary: Colors.white,
       onSurface: const Color(0xFF1F2937),
-      
     ),
     scaffoldBackgroundColor: const Color(0xFFF8FAFC),
     
-    // ✅ Fixed: TextTheme for Material 3 compatibility
+    // Text Theme
     textTheme: const TextTheme().copyWith(
       titleLarge: const TextStyle(
         fontSize: 20,
@@ -54,7 +53,7 @@ class AppTheme {
       ),
     ),
 
-    // ✅ Fixed: AppBarTheme for Material 3
+    // App Bar Theme
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.white,
       elevation: 0,
@@ -68,8 +67,8 @@ class AppTheme {
       surfaceTintColor: Colors.transparent,
     ),
 
-    // ✅ Fixed: CardTheme (not CardThemeData)
-    cardTheme: CardThemeData(
+    // Card Theme - FIXED: Changed CardTheme to CardThemeData
+    cardTheme: CardThemeData( // ✅ FIXED: CardTheme → CardThemeData
       elevation: 0,
       color: Colors.white,
       shape: RoundedRectangleBorder(
@@ -78,7 +77,7 @@ class AppTheme {
       ),
     ),
 
-    // ✅ Fixed: InputDecorationTheme
+    // Input Decoration Theme
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: Colors.white,
@@ -104,17 +103,61 @@ class AppTheme {
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Colors.red, width: 2),
       ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     ),
 
-    // ✅ Fixed: FloatingActionButtonTheme
+    // Button Themes
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: const Color(0xFF2563EB),
+        foregroundColor: Colors.white,
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        elevation: 0,
+      ),
+    ),
+    
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFF2563EB),
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        side: const BorderSide(color: Color(0xFF2563EB)),
+      ),
+    ),
+    
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: const Color(0xFF2563EB),
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      ),
+    ),
+
+    // Floating Action Button Theme
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       backgroundColor: Color(0xFF2563EB),
       foregroundColor: Colors.white,
       shape: CircleBorder(),
     ),
 
-    // ✅ Fixed: DialogTheme (not DialogThemeData)
-    dialogTheme: DialogThemeData(
+    // Dialog Theme - FIXED: Changed DialogTheme to DialogThemeData
+    dialogTheme: DialogThemeData( // ✅ FIXED: DialogTheme → DialogThemeData
       backgroundColor: Colors.white,
       titleTextStyle: const TextStyle(
         fontSize: 18,
@@ -130,23 +173,7 @@ class AppTheme {
       ),
     ),
 
-    // ✅ Added: Button themes for consistency
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFF2563EB),
-        foregroundColor: Colors.white,
-        textStyle: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
-    ),
-
-    // ✅ Added: BottomSheet theme
+    // Bottom Sheet Theme
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,
       shape: RoundedRectangleBorder(
@@ -155,6 +182,24 @@ class AppTheme {
           topRight: Radius.circular(20),
         ),
       ),
+    ),
+
+    // Chip Theme
+    chipTheme: const ChipThemeData(
+      backgroundColor: Color(0xFFF3F4F6),
+      disabledColor: Color(0xFFE5E7EB),
+      selectedColor: Color(0xFF2563EB),
+      secondarySelectedColor: Color(0xFF2563EB),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      labelStyle: TextStyle(
+        fontSize: 14,
+        color: Color(0xFF374151),
+      ),
+      secondaryLabelStyle: TextStyle(
+        fontSize: 14,
+        color: Colors.white,
+      ),
+      brightness: Brightness.light,
     ),
   );
 
@@ -169,11 +214,10 @@ class AppTheme {
       secondary: const Color(0xFF34D399),
       surface: const Color(0xFF1F2937),
       onSurface: Colors.white,
-      
     ),
     scaffoldBackgroundColor: const Color(0xFF111827),
     
-    // ✅ Fixed: TextTheme for Material 3 compatibility
+    // Text Theme
     textTheme: const TextTheme().copyWith(
       titleLarge: const TextStyle(
         fontSize: 20,
@@ -209,7 +253,7 @@ class AppTheme {
       ),
     ),
 
-    // ✅ Fixed: AppBarTheme for Material 3
+    // App Bar Theme
     appBarTheme: const AppBarTheme(
       backgroundColor: Color(0xFF1F2937),
       elevation: 0,
@@ -223,8 +267,8 @@ class AppTheme {
       surfaceTintColor: Colors.transparent,
     ),
 
-    // ✅ Fixed: CardTheme (not CardThemeData)
-    cardTheme: CardThemeData(
+    // Card Theme - FIXED: Changed CardTheme to CardThemeData
+    cardTheme: CardThemeData( // ✅ FIXED: CardTheme → CardThemeData
       elevation: 0,
       color: const Color(0xFF1F2937),
       shape: RoundedRectangleBorder(
@@ -233,7 +277,7 @@ class AppTheme {
       ),
     ),
 
-    // ✅ Fixed: InputDecorationTheme
+    // Input Decoration Theme
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: const Color(0xFF374151),
@@ -259,17 +303,61 @@ class AppTheme {
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Colors.red, width: 2),
       ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     ),
 
-    // ✅ Fixed: FloatingActionButtonTheme
+    // Button Themes
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: const Color(0xFF2563EB),
+        foregroundColor: Colors.white,
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        elevation: 0,
+      ),
+    ),
+    
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: const Color(0xFF60A5FA),
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        side: const BorderSide(color: Color(0xFF60A5FA)),
+      ),
+    ),
+    
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: const Color(0xFF60A5FA),
+        textStyle: const TextStyle(
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      ),
+    ),
+
+    // Floating Action Button Theme
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       backgroundColor: Color(0xFF2563EB),
       foregroundColor: Colors.white,
       shape: CircleBorder(),
     ),
 
-    // ✅ Fixed: DialogTheme (not DialogThemeData)
-    dialogTheme: DialogThemeData(
+    // Dialog Theme - FIXED: Changed DialogTheme to DialogThemeData
+    dialogTheme: DialogThemeData( // ✅ FIXED: DialogTheme → DialogThemeData
       backgroundColor: const Color(0xFF1F2937),
       titleTextStyle: const TextStyle(
         fontSize: 18,
@@ -285,23 +373,7 @@ class AppTheme {
       ),
     ),
 
-    // ✅ Added: Button themes for consistency
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFF2563EB),
-        foregroundColor: Colors.white,
-        textStyle: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-        ),
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
-    ),
-
-    // ✅ Added: BottomSheet theme
+    // Bottom Sheet Theme
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Color(0xFF1F2937),
       shape: RoundedRectangleBorder(
@@ -310,6 +382,24 @@ class AppTheme {
           topRight: Radius.circular(20),
         ),
       ),
+    ),
+
+    // Chip Theme
+    chipTheme: const ChipThemeData(
+      backgroundColor: Color(0xFF374151),
+      disabledColor: Color(0xFF4B5563),
+      selectedColor: Color(0xFF60A5FA),
+      secondarySelectedColor: Color(0xFF60A5FA),
+      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      labelStyle: TextStyle(
+        fontSize: 14,
+        color: Color(0xFFD1D5DB),
+      ),
+      secondaryLabelStyle: TextStyle(
+        fontSize: 14,
+        color: Colors.white,
+      ),
+      brightness: Brightness.dark,
     ),
   );
 }

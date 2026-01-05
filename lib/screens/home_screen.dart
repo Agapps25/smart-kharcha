@@ -2,16 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-
 import '../services/transaction_service.dart';
-import '../services/language_service.dart';
+import '../localization/language_service.dart';
+import '../services/settings_service.dart';
+import '../models/transaction.dart' as trans_model;
 import '../widgets/stats_card.dart';
 import '../widgets/loading_shimmer.dart';
 import 'add_transaction_screen.dart';
-import 'report_screen.dart';
-import 'settings_screen.dart';
 import '../widgets/transaction_tile.dart';
-import 'all_transaction_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -20,26 +18,26 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMixin {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
-  OverlayEntry? _snackbarOverlayEntry;
-  Timer? _snackbarTimer;
   Timer? _debounceTimer;
-  bool _isSearching = false;
-  bool _isLoading = false;
+  bool _isSearchFocused = false;
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
     _searchFocusNode.addListener(_onSearchFocusChange);
-    _loadData();
-  }
-
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 500));
-    setState(() => _isLoading = false);
+    
+    // Initialize search text from service - safer approach
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final service = context.read<TransactionService>();
+      _searchController.text = service.searchQuery;
+    });
   }
 
   @override
@@ -47,428 +45,405 @@ class _HomeScreenState extends State<HomeScreen> {
     _searchController.dispose();
     _searchFocusNode.removeListener(_onSearchFocusChange);
     _searchFocusNode.dispose();
-    _removeSnackbarOverlay();
-    _snackbarTimer?.cancel();
     _debounceTimer?.cancel();
     super.dispose();
   }
 
   void _onSearchFocusChange() {
-    setState(() {
-      _isSearching = _searchFocusNode.hasFocus;
-    });
+    if (mounted) {
+      setState(() {
+        _isSearchFocused = _searchFocusNode.hasFocus;
+      });
+    }
   }
 
-  void _removeSnackbarOverlay() {
-    _snackbarOverlayEntry?.remove();
-    _snackbarOverlayEntry = null;
-    _snackbarTimer?.cancel();
-    _snackbarTimer = null;
-  }
-
-  void _showCustomSnackbar(BuildContext context, String message, VoidCallback undoAction, LanguageService lang) {
-    _removeSnackbarOverlay();
-    
-    final overlay = Overlay.of(context);
-
-    _snackbarOverlayEntry = OverlayEntry(
-      builder: (context) => Positioned(
-        left: 16,
-        right: 16,
-        bottom: 90,
-        child: GestureDetector(
-          onTap: _removeSnackbarOverlay,
-          child: Material(
-            color: Colors.transparent,
-            child: Dismissible(
-              key: const Key('snackbar_dismiss'),
-              direction: DismissDirection.horizontal,
-              onDismissed: (_) => _removeSnackbarOverlay(),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.grey[900],
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(30),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        message,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        undoAction();
-                        _removeSnackbarOverlay();
-                      },
-                      child: Text(
-                        lang.translate('undo'),
-                        style: const TextStyle(
-                          color: Colors.blueAccent,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, color: Colors.white70, size: 18),
-                      onPressed: _removeSnackbarOverlay,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_snackbarOverlayEntry!);
-
-    _snackbarTimer = Timer(const Duration(seconds: 5), () {
-      if (_snackbarOverlayEntry != null) {
-        _removeSnackbarOverlay();
+  void _onSearchChanged(String query) {
+    _debounceTimer?.cancel();
+    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) {
+        context.read<TransactionService>().setSearchQuery(query);
       }
     });
   }
 
-  void _debounceSearch(String query) {
-    if (_debounceTimer != null) {
-      _debounceTimer!.cancel();
-    }
-    _debounceTimer = Timer(const Duration(milliseconds: 300), () {
-      context.read<TransactionService>().setSearchQuery(query);
-    });
+  void _clearSearch() {
+    _searchController.clear();
+    context.read<TransactionService>().setSearchQuery('');
+    _searchFocusNode.unfocus();
   }
 
   @override
   Widget build(BuildContext context) {
-    final service = context.watch<TransactionService>();
-    final lang = context.watch<LanguageService>();
-    final format = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
-
+    super.build(context);
+    
     return Scaffold(
       backgroundColor: Theme.of(context).colorScheme.surface,
-      appBar: AppBar(
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.start,
-          children: [
-            Flexible(
-              child: Text(
-                lang.translate('app_title'),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold, 
-                  fontSize: 20,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                maxLines: 1,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.pie_chart_outline_rounded),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ReportScreen()),
-            ),
-            tooltip: lang.isHindi ? 'रिपोर्ट' : 'Reports',
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
-            ),
-            tooltip: lang.isHindi ? 'सेटिंग' : 'Settings',
-          ),
-          PopupMenuButton<SortOption>(
-            icon: const Icon(Icons.sort_rounded),
-            onSelected: service.setSortOption,
-            tooltip: lang.isHindi ? 'क्रमबद्ध करें' : 'Sort',
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: SortOption.newest,
-                child: Row(
-                  children: [
-                    const Icon(Icons.new_releases_rounded, size: 20),
-                    const SizedBox(width: 12),
-                    Text(lang.isHindi ? 'नवीनतम पहले' : 'Newest First'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: SortOption.oldest,
-                child: Row(
-                  children: [
-                    const Icon(Icons.history_rounded, size: 20),
-                    const SizedBox(width: 12),
-                    Text(lang.isHindi ? 'पुराना पहले' : 'Oldest First'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: SortOption.highToLow,
-                child: Row(
-                  children: [
-                    const Icon(Icons.arrow_downward_rounded, size: 20),
-                    const SizedBox(width: 12),
-                    Text(lang.isHindi ? 'ज़्यादा से कम' : 'High to Low'),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: SortOption.lowToHigh,
-                child: Row(
-                  children: [
-                    const Icon(Icons.arrow_upward_rounded, size: 20),
-                    const SizedBox(width: 12),
-                    Text(lang.isHindi ? 'कम से ज़्यादा' : 'Low to High'),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-
+      appBar: _buildAppBar(context),
       body: SafeArea(
+        bottom: false, // Parent already has bottom navigation
         child: Column(
           children: [
             // 🔍 SEARCH BAR
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: SearchBar(
+              child: _SearchBar(
                 controller: _searchController,
                 focusNode: _searchFocusNode,
-                hintText: lang.translate('search_hint'),
-                onChanged: (value) {
-                  _debounceSearch(value);
-                },
-                leading: const Icon(Icons.search_rounded, color: Colors.grey),
-                trailing: _searchController.text.isEmpty
-                    ? null
-                    : [
-                        IconButton(
-                          icon: const Icon(Icons.close, size: 20),
-                          onPressed: () {
-                            _searchController.clear();
-                            service.setSearchQuery('');
-                            _searchFocusNode.unfocus();
-                            setState(() {});
-                          },
-                        ),
-                      ],
-                elevation: WidgetStateProperty.all(0),
-                backgroundColor: WidgetStateProperty.all(
-                  Theme.of(context).brightness == Brightness.dark
-                      ? Colors.grey[800]!
-                      : Colors.white,
-                ),
-                shape: WidgetStateProperty.all(
-                  RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                ),
-                side: WidgetStateProperty.all(
-                  BorderSide(color: Colors.grey.shade300),
-                ),
+                onChanged: _onSearchChanged,
+                onClear: _clearSearch,
               ),
             ),
 
             // 💳 STATS CARD
-            StatsCard(
-              balance: service.netBalance,
-              income: service.totalIncome,
-              expense: service.totalExpense,
-            ),
+            const _StatsSection(),
 
             // ⏱ TIME FILTERS
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _FilterChip(
-                      label: lang.translate('today'),
-                      filter: TimeFilter.today,
-                      service: service,
-                    ),
-                    const SizedBox(width: 10),
-                    _FilterChip(
-                      label: lang.translate('weekly'),
-                      filter: TimeFilter.weekly,
-                      service: service,
-                    ),
-                    const SizedBox(width: 10),
-                    _FilterChip(
-                      label: lang.translate('monthly'),
-                      filter: TimeFilter.monthly,
-                      service: service,
-                    ),
-                    const SizedBox(width: 10),
-                    _FilterChip(
-                      label: lang.translate('all'),
-                      filter: TimeFilter.all,
-                      service: service,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            const _TimeFilters(),
 
-            // 📊 TRANSACTION HEADER WITH COUNT
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    lang.isHindi ? 'लेन-देन' : 'Transactions',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${service.transactions.length}',
-                      style: TextStyle(
-                        color: Theme.of(context).primaryColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // 👇 VIEW ALL TRANSACTIONS BUTTON
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AllTransactionsScreen(),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.list_alt_rounded, size: 20),
-                  label: Text(
-                    lang.isHindi ? 'सभी देखें' : 'View All',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ),
-            ),
+            // 📊 TRANSACTION HEADER
+            const _TransactionHeader(),
 
             // 📃 TRANSACTIONS LIST
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surface,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-                ),
-                child: _isLoading
-                    ? const LoadingShimmer()
-                    : service.transactions.isEmpty
-                        ? _buildEmptyState(lang, service)
-                        : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 20, 16, 80),
-                            itemCount: service.transactions.length,
-                            itemBuilder: (context, index) {
-                              final t = service.transactions[index];
-                              return AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 300),
-                                child: TransactionTile(
-                                  key: ValueKey(t.id),
-                                  transaction: t,
-                                  format: format,
-                                  onDelete: () {
-                                    service.deleteTransaction(t.id);
-                                    _showCustomSnackbar(
-                                      context,
-                                      lang.translate('delete_msg'),
-                                      service.undoDelete,
-                                      lang,
-                                    );
-                                  },
-                                  onTap: () async {
-                                    await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => AddTransactionScreen(transaction: t),
-                                      ),
-                                    );
-                                    setState(() {}); // Refresh after editing
-                                  },
-                                ),
-                              );
-                            },
-                          ),
-                ),
+            const Expanded(
+              child: _TransactionListWrapper(),
             ),
           ],
         ),
       ),
+      
+      // ➕ FAB - Hidden when search is focused
+      floatingActionButton: _isSearchFocused ? null : _buildFloatingActionButton(context),
+    );
+  }
 
-      // ➕ ADD TRANSACTION FAB - FIXED (Small Circular Button)
-      floatingActionButton: AnimatedSlide(
-        duration: const Duration(milliseconds: 300),
-        offset: _isSearching ? const Offset(0, 2) : Offset.zero,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 300),
-          opacity: _isSearching ? 0 : 1,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            child: FloatingActionButton(
-              onPressed: () async {
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const AddTransactionScreen(),
-                  ),
-                );
-                setState(() {}); // Refresh after adding
-              },
-              tooltip: lang.translate('new_entry'), // Tooltip for accessibility
-              child: const Icon(Icons.add_rounded, size: 28),
-              shape: const CircleBorder(),
+  Widget _buildFloatingActionButton(BuildContext context) {
+    final lang = context.read<LanguageService>();
+    
+    return FloatingActionButton(
+      onPressed: () async {
+        final result = await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AddTransactionScreen()),
+        );
+        
+        if (result == true && mounted) {
+          context.read<TransactionService>().refreshTransactions();
+        }
+      },
+      tooltip: lang.translate('new_entry'),
+      child: const Icon(Icons.add_rounded, size: 28),
+      shape: const CircleBorder(),
+    );
+  }
+}
+
+// ✅ Search Bar Widget
+class _SearchBar extends StatelessWidget {
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onClear;
+
+  const _SearchBar({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+    required this.onClear,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, child) {
+        final theme = Theme.of(context);
+        final isDarkMode = theme.brightness == Brightness.dark;
+        final lang = context.read<LanguageService>();
+
+        return GestureDetector(
+          onTapDown: (_) => focusNode.unfocus(),
+          child: SearchBar(
+            controller: controller,
+            focusNode: focusNode,
+            hintText: lang.translate('search_hint'),
+            onChanged: onChanged,
+            leading: const Icon(Icons.search_rounded, color: Colors.grey),
+            trailing: value.text.isEmpty
+                ? null
+                : [
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 20),
+                      onPressed: onClear,
+                    ),
+                  ],
+            elevation: WidgetStateProperty.all(0),
+            backgroundColor: WidgetStateProperty.all(
+              isDarkMode ? Colors.grey[800]! : Colors.white,
+            ),
+            shape: WidgetStateProperty.all(
+              RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(15),
+              ),
+            ),
+            side: WidgetStateProperty.all(
+              BorderSide(color: Colors.grey.shade300),
             ),
           ),
+        );
+      },
+    );
+  }
+}
+
+// ✅ AppBar
+AppBar _buildAppBar(BuildContext context) {
+  final lang = context.read<LanguageService>();
+  
+  return AppBar(
+    title: Row(
+      mainAxisAlignment: MainAxisAlignment.start,
+      children: [
+        Flexible(
+          child: Text(
+            lang.translate('app_title'),
+            style: const TextStyle(
+              fontWeight: FontWeight.bold, 
+              fontSize: 20,
+              overflow: TextOverflow.ellipsis,
+            ),
+            maxLines: 1,
+          ),
+        ),
+      ],
+    ),
+    actions: [
+      PopupMenuButton<SortOption>(
+        icon: const Icon(Icons.sort_rounded),
+        onSelected: (option) => context.read<TransactionService>().setSortOption(option),
+        tooltip: lang.translate('sort_by'),
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            value: SortOption.newest,
+            child: Text(lang.translate('newest_first')),
+          ),
+          PopupMenuItem(
+            value: SortOption.oldest,
+            child: Text(lang.translate('oldest_first')),
+          ),
+          PopupMenuItem(
+            value: SortOption.highToLow,
+            child: Text(lang.translate('high_to_low')),
+          ),
+          PopupMenuItem(
+            value: SortOption.lowToHigh,
+            child: Text(lang.translate('low_to_high')),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+// ✅ Stats Section
+class _StatsSection extends StatelessWidget {
+  const _StatsSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return Selector<TransactionService, ({
+      double balance,
+      double income,
+      double expense
+    })>(
+      selector: (context, service) => (
+        balance: service.netBalance,
+        income: service.totalIncome,
+        expense: service.totalExpense,
+      ),
+      builder: (context, stats, child) {
+        return StatsCard(
+          balance: stats.balance,
+          income: stats.income,
+          expense: stats.expense,
+        );
+      },
+    );
+  }
+}
+
+// ✅ Time Filters
+class _TimeFilters extends StatelessWidget {
+  const _TimeFilters();
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.read<LanguageService>();
+    
+    return Selector<TransactionService, TimeFilter>(
+      selector: (context, service) => service.currentTimeFilter,
+      builder: (context, currentFilter, child) {
+        final service = context.read<TransactionService>();
+        
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _FilterChip(
+                  label: lang.translate('today'),
+                  filter: TimeFilter.today,
+                  currentFilter: currentFilter,
+                  service: service,
+                ),
+                const SizedBox(width: 10),
+                _FilterChip(
+                  label: lang.translate('weekly'),
+                  filter: TimeFilter.weekly,
+                  currentFilter: currentFilter,
+                  service: service,
+                ),
+                const SizedBox(width: 10),
+                _FilterChip(
+                  label: lang.translate('monthly'),
+                  filter: TimeFilter.monthly,
+                  currentFilter: currentFilter,
+                  service: service,
+                ),
+                const SizedBox(width: 10),
+                _FilterChip(
+                  label: lang.translate('all'),
+                  filter: TimeFilter.all,
+                  currentFilter: currentFilter,
+                  service: service,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ✅ Filter Chip
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final TimeFilter filter;
+  final TimeFilter currentFilter;
+  final TransactionService service;
+
+  const _FilterChip({
+    required this.label,
+    required this.filter,
+    required this.currentFilter,
+    required this.service,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isSelected = currentFilter == filter;
+
+    return ChoiceChip(
+      label: Text(label),
+      selected: isSelected,
+      onSelected: (_) => service.setTimeFilter(filter),
+      selectedColor: Theme.of(context).primaryColor,
+      labelStyle: TextStyle(
+        color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurface,
+        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: isSelected ? Colors.transparent : Colors.grey.shade300,
         ),
       ),
     );
   }
+}
 
-  Widget _buildEmptyState(LanguageService lang, TransactionService service) {
+// ✅ Transaction Header
+class _TransactionHeader extends StatelessWidget {
+  const _TransactionHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.read<LanguageService>();
+    
+    return Selector<TransactionService, int>(
+      selector: (context, service) => service.transactionCount,
+      builder: (context, transactionCount, child) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                lang.translate('transactions'),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '$transactionCount',
+                  style: TextStyle(
+                    color: Theme.of(context).primaryColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ✅ Transaction List Wrapper
+class _TransactionListWrapper extends StatelessWidget {
+  const _TransactionListWrapper();
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<TransactionService>(
+      builder: (context, service, child) {
+        // Loading state
+        if (service.isLoading && service.transactions.isEmpty) {
+          return const LoadingShimmer();
+        }
+        
+        // Error state
+        if (service.errorMessage.isNotEmpty) {
+          return _buildErrorState(context, service.errorMessage);
+        }
+        
+        // Empty state
+        if (service.transactions.isEmpty) {
+          return _buildEmptyState(context, service);
+        }
+        
+        // Success state
+        return _TransactionList(transactions: service.transactions);
+      },
+    );
+  }
+
+  Widget _buildEmptyState(BuildContext context, TransactionService service) {
+    final lang = context.read<LanguageService>();
+    final hasFilters = service.searchQuery.isNotEmpty || service.currentTimeFilter != TimeFilter.all;
+
     return Center(
       child: SingleChildScrollView(
         child: Column(
@@ -490,23 +465,21 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              lang.isHindi ? 'पहला लेन-देन जोड़ें' : 'Add your first transaction',
+              lang.translate('add_first_transaction'),
               style: TextStyle(
                 fontSize: 14,
                 color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.4),
               ),
             ),
             const SizedBox(height: 24),
-            if (service.currentTimeFilter != TimeFilter.all || _searchController.text.isNotEmpty)
+            if (hasFilters)
               ElevatedButton.icon(
                 onPressed: () {
-                  service.setTimeFilter(TimeFilter.all);
-                  service.setSearchQuery('');
-                  _searchController.clear();
-                  _searchFocusNode.unfocus();
+                  service.clearFilters();
+                  // FocusNode can't be accessed here directly, we'll just clear filters
                 },
                 icon: const Icon(Icons.filter_alt_off, size: 18),
-                label: Text(lang.isHindi ? 'फ़िल्टर हटाएं' : 'Clear Filter'),
+                label: Text(lang.translate('clear_filter')),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Theme.of(context).primaryColor.withValues(alpha: 0.1),
                   foregroundColor: Theme.of(context).primaryColor,
@@ -521,41 +494,220 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-}
 
-// Separate Filter Chip Widget
-class _FilterChip extends StatelessWidget {
-  final String label;
-  final TimeFilter filter;
-  final TransactionService service;
-
-  const _FilterChip({
-    required this.label,
-    required this.filter,
-    required this.service,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isSelected = service.currentTimeFilter == filter;
-
-    return ChoiceChip(
-      label: Text(label),
-      selected: isSelected,
-      onSelected: (_) => service.setTimeFilter(filter),
-      selectedColor: Theme.of(context).primaryColor,
-      labelStyle: TextStyle(
-        color: isSelected ? Colors.white : Theme.of(context).colorScheme.onSurface,
-        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-      ),
-      showCheckmark: false,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: isSelected ? Colors.transparent : Colors.grey.shade300,
+  Widget _buildErrorState(BuildContext context, String errorMessage) {
+    final lang = context.read<LanguageService>();
+    
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.error_outline,
+              size: 64,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              lang.translate('error_loading_data'),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.error,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              errorMessage,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: () => context.read<TransactionService>().refreshTransactions(),
+              icon: const Icon(Icons.refresh),
+              label: Text(lang.translate('retry')),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Theme.of(context).primaryColor,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
         ),
       ),
     );
+  }
+}
+
+// ✅ Transaction List - COMPLETE FIXED VERSION
+class _TransactionList extends StatefulWidget {
+  final List<trans_model.TransactionModel> transactions;
+
+  const _TransactionList({required this.transactions});
+
+  @override
+  State<_TransactionList> createState() => _TransactionListState();
+}
+
+class _TransactionListState extends State<_TransactionList> {
+  late NumberFormat _currencyFormat;
+  final ScrollController _scrollController = ScrollController();
+  bool _isLoadingMore = false;
+  
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Get currency format from settings
+    final settings = context.read<SettingsService>();
+    _currencyFormat = NumberFormat.currency(
+      locale: settings.locale,
+      symbol: settings.currencySymbol,
+      decimalDigits: 2,
+    );
+  }
+  
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_scrollListener);
+  }
+  
+  @override
+  void dispose() {
+    _scrollController.removeListener(_scrollListener);
+    _scrollController.dispose();
+    super.dispose();
+  }
+  
+  void _scrollListener() {
+    if (_scrollController.position.pixels >= 
+        _scrollController.position.maxScrollExtent - 200 &&
+        !_isLoadingMore) {
+      _loadMoreTransactions();
+    }
+  }
+  
+  Future<void> _loadMoreTransactions() async {
+    if (_isLoadingMore || !mounted) return;
+    
+    setState(() => _isLoadingMore = true);
+    try {
+      await context.read<TransactionService>().loadMoreTransactions();
+    } catch (e) {
+      // Error handling
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.read<LanguageService>().translate('failed_load_more')),
+            action: SnackBarAction(
+              label: context.read<LanguageService>().translate('retry'),
+              onPressed: _loadMoreTransactions,
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingMore = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+      ),
+      child: Column(
+        children: [
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await context.read<TransactionService>().refreshTransactions();
+              },
+              child: ListView.builder(
+                controller: _scrollController,
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 20),
+                itemCount: widget.transactions.length + (_isLoadingMore ? 1 : 0),
+                itemBuilder: (context, index) {
+                  if (index == widget.transactions.length) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  
+                  final transaction = widget.transactions[index];
+                  return TransactionTile(
+                    key: ValueKey('${transaction.id}_${transaction.updatedAt.millisecondsSinceEpoch }'),
+                    transaction: transaction,
+                    format: _currencyFormat,
+                    onDelete: () => _deleteTransaction(context, transaction),
+                    onTap: () => _editTransaction(context, transaction),
+                  );
+                },
+              ),
+            ),
+          ),
+          
+          if (_isLoadingMore)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 16),
+              child: CircularProgressIndicator(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ✅ CRITICAL FIX 1: DELETE TRANSACTION METHOD
+  Future<void> _deleteTransaction(
+    BuildContext context,
+    trans_model.TransactionModel transaction,
+  ) async {
+    final service = context.read<TransactionService>();
+    final lang = context.read<LanguageService>();
+    
+    service.deleteTransaction(transaction.id);
+    
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(lang.translate('delete_msg')),
+          action: SnackBarAction(
+            label: lang.translate('undo'),
+            onPressed: () {
+              service.undoDelete();
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            },
+          ),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    }
+  }
+
+  // ✅ CRITICAL FIX 2: EDIT TRANSACTION METHOD
+  Future<void> _editTransaction(
+    BuildContext context,
+    trans_model.TransactionModel transaction,
+  ) async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AddTransactionScreen(transaction: transaction),
+      ),
+    );
+    
+    if (result == true && mounted) {
+      context.read<TransactionService>().refreshTransactions();
+    }
   }
 }

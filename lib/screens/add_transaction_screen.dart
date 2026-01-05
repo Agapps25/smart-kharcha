@@ -1,20 +1,21 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' hide Category;
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../models/transaction.dart';
 import '../services/transaction_service.dart';
-import '../services/language_service.dart';
+import '../localization/language_service.dart';
 import '../services/error_service.dart';
 import '../widgets/category_chips.dart';
 import '../utils/security_utils.dart';
-import '../utils/constants.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   final TransactionModel? transaction;
 
-  const AddTransactionScreen({super.key, this.transaction});
+  const AddTransactionScreen({
+    super.key, 
+    this.transaction,
+  });
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -22,7 +23,7 @@ class AddTransactionScreen extends StatefulWidget {
 
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
   final _formKey = GlobalKey<FormState>();
-
+  
   late TransactionType _selectedType;
   Category? _selectedCategory;
   late PaymentMethod _selectedPaymentMethod;
@@ -34,32 +35,16 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   bool _isSubmitting = false;
   bool _isDeleting = false;
-  Timer? _autoSaveTimer;
-
-  // ✅ Hindi categories mapping
-  final Map<String, String> _hindiCategories = {
-    'food': 'खाना',
-    'transport': 'यातायात',
-    'shopping': 'खरीदारी',
-    'entertainment': 'मनोरंजन',
-    'bills': 'बिल',
-    'health': 'स्वास्थ्य',
-    'education': 'शिक्षा',
-    'other': 'अन्य',
-    'income': 'आय',
-  };
-
-  String _getCategoryDisplayName(Category category, LanguageService lang) {
-    if (lang.isHindi && _hindiCategories.containsKey(category.name)) {
-      return _hindiCategories[category.name]!;
-    }
-    return category.name[0].toUpperCase() + category.name.substring(1);
-  }
+  bool _hasUnsavedChanges = false;
 
   @override
   void initState() {
     super.initState();
+    _initializeData();
+    _setupChangeTrackers(); // ✅ ADDED: Track changes in form fields
+  }
 
+  void _initializeData() {
     if (widget.transaction != null) {
       final t = widget.transaction!;
       _selectedType = t.type;
@@ -75,8 +60,19 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       _selectedPaymentMethod = PaymentMethod.cash;
       _selectedDate = DateTime.now();
     }
+  }
 
-    _startAutoSaveTimer();
+  // ✅ ADDED: Track changes in text fields
+  void _setupChangeTrackers() {
+    void markChanged() {
+      if (mounted && !_hasUnsavedChanges) {
+        setState(() => _hasUnsavedChanges = true);
+      }
+    }
+
+    _titleController.addListener(markChanged);
+    _amountController.addListener(markChanged);
+    _descController.addListener(markChanged);
   }
 
   @override
@@ -84,32 +80,32 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     _titleController.dispose();
     _amountController.dispose();
     _descController.dispose();
-    _autoSaveTimer?.cancel();
     super.dispose();
   }
 
-  void _startAutoSaveTimer() {
-    _autoSaveTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
-      if (_formKey.currentState?.validate() ?? false) {
-        _autoSaveDraft();
-      }
-    });
-  }
-
-  Future<void> _autoSaveDraft() async {
-    if (_isSubmitting || _isDeleting) return;
-    
-    try {
-      if (_titleController.text.trim().isNotEmpty && 
-          _amountController.text.trim().isNotEmpty) {
-        
-        if (kDebugMode) {
-          debugPrint('💾 Auto-saving draft...');
-        }
-      }
-    } catch (error, stackTrace) {
-      ErrorService.logError(error, stackTrace, context: 'Auto Save Draft');
+  Future<bool> _onWillPop() async {
+    if (_hasUnsavedChanges && !_isSubmitting && !_isDeleting) {
+      final shouldPop = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Unsaved Changes'),
+          content: const Text('You have unsaved changes. Are you sure you want to leave?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Discard'),
+            ),
+          ],
+        ),
+      );
+      return shouldPop ?? false;
     }
+    return true;
   }
 
   Future<void> _pickDate() async {
@@ -118,31 +114,27 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         context: context,
         initialDate: _selectedDate,
         firstDate: DateTime(2020),
-        lastDate: DateTime.now(),
+        lastDate: DateTime.now().add(const Duration(days: 365)),
+        initialDatePickerMode: DatePickerMode.day,
         builder: (context, child) {
           return Theme(
             data: Theme.of(context).copyWith(
               colorScheme: ColorScheme.light(
                 primary: Theme.of(context).primaryColor,
                 onPrimary: Colors.white,
-                surface: Colors.white,
-                onSurface: Colors.black,
-              ),
-              // ✅ FIX: Use DialogTheme instead of DialogThemeData
-              dialogTheme: DialogThemeData(
-                backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+                surface: Theme.of(context).scaffoldBackgroundColor,
+                onSurface: Theme.of(context).textTheme.bodyLarge!.color!,
               ),
             ),
             child: child!,
           );
         },
       );
-      if (picked != null) {
-        setState(() => _selectedDate = picked);
-        
-        if (kDebugMode) {
-          debugPrint('📅 Date selected: ${DateFormat('dd/MM/yyyy').format(picked)}');
-        }
+      if (picked != null && mounted) {
+        setState(() {
+          _selectedDate = picked;
+          _hasUnsavedChanges = true;
+        });
       }
     } catch (error, stackTrace) {
       ErrorService.logError(
@@ -156,6 +148,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 
   Future<void> _submit() async {
+    if (!mounted) return;
+    
     if (!_formKey.currentState!.validate()) {
       ErrorService.showErrorDialog(
         context,
@@ -213,7 +207,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       return;
     }
 
-    setState(() => _isSubmitting = true);
+    if (mounted) {
+      setState(() => _isSubmitting = true);
+    }
 
     try {
       final tx = TransactionModel(
@@ -228,44 +224,39 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         description: description.isNotEmpty
             ? SecurityUtils.sanitizeInput(description)
             : null,
+        createdAt: widget.transaction?.createdAt ?? DateTime.now(),
+        updatedAt: DateTime.now(),
       );
 
       final service = context.read<TransactionService>();
+      final lang = context.read<LanguageService>();
       
       if (widget.transaction == null) {
         await service.addTransaction(tx);
         
-        if (kDebugMode) {
-          debugPrint('✅ New transaction saved: ${tx.title} - ₹${tx.amount}');
-        }
-        
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.read<LanguageService>().translate('save')),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(lang.translate('save')),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: Colors.green,
             ),
-          ),
-        );
+          );
+        }
       } else {
         await service.updateTransaction(tx);
         
-        if (kDebugMode) {
-          debugPrint('✏️ Transaction updated: ${tx.title}');
-        }
-        
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.read<LanguageService>().translate('update')),
-            duration: const Duration(seconds: 2),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(lang.translate('update')),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: Colors.green,
             ),
-          ),
-        );
+          );
+        }
       }
 
       if (mounted) {
@@ -284,7 +275,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         await ErrorService.showErrorDialog(
           context,
           'Save Failed',
-          'Failed to save transaction. Please try again.\n\nError: ${e.toString()}',
+          'Failed to save transaction. Please try again.',
           actionText: 'Retry',
           onAction: _submit,
         );
@@ -298,287 +289,393 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final lang = context.watch<LanguageService>();
     final theme = Theme.of(context);
+    final lang = context.watch<LanguageService>();
     final isDarkMode = theme.brightness == Brightness.dark;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.transaction != null
-              ? lang.translate('edit_entry')
-              : lang.translate('new_entry'),
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.onSurface,
-          ),
+    
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (!didPop) {
+          final canPop = await _onWillPop();
+          if (canPop && mounted) {
+            Navigator.of(context).pop();
+          }
+        }
+      },
+      child: Scaffold(
+        appBar: _AppBar(
+          transaction: widget.transaction,
+          onDelete: _isDeleting ? null : () => _confirmDelete(context),
+          lang: lang,
+          isDarkMode: isDarkMode,
         ),
-        backgroundColor: theme.appBarTheme.backgroundColor,
-        iconTheme: theme.appBarTheme.iconTheme,
-        actions: [
-          if (widget.transaction != null)
-            IconButton(
-              icon: Icon(Icons.delete_outline, color: isDarkMode ? Colors.white : Colors.black),
-              onPressed: _isDeleting ? null : () => _confirmDelete(context, lang),
-              tooltip: lang.isHindi ? 'हटाएं' : 'Delete',
-            ),
-        ],
-      ),
-      body: GestureDetector(
-        onTap: () => FocusScope.of(context).unfocus(),
-        child: Column(
-          children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-                child: Form(
-                  key: _formKey,
-                  autovalidateMode: AutovalidateMode.onUserInteraction,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _buildTypeToggle(lang, theme),
-                      const SizedBox(height: 24),
-
-                      // AMOUNT
-                      TextFormField(
-                        controller: _amountController,
-                        keyboardType:
-                            const TextInputType.numberWithOptions(decimal: true),
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                        decoration: _inputDecoration(
-                          context,
-                          lang.translate('amount'),
-                          Icons.currency_rupee_rounded,
-                        ),
-                        validator: (v) {
-                          if (v == null || v.isEmpty) {
-                            return 'Amount is required';
-                          }
-                          final n = double.tryParse(v);
-                          if (n == null) {
-                            return 'Enter a valid number';
-                          }
-                          if (n <= 0) {
-                            return 'Amount must be greater than 0';
-                          }
-                          if (n > 1000000000) {
-                            return 'Amount must be less than ₹1,00,00,00,000';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 20),
-
-                      // TITLE
-                      TextFormField(
-                        controller: _titleController,
-                        style: TextStyle(color: theme.colorScheme.onSurface),
-                        decoration: _inputDecoration(
-                          context,
-                          lang.translate('title_hint'),
-                          Icons.edit_note_rounded,
-                        ),
-                        maxLength: 100,
-                        validator: (v) {
-                          if (v == null || v.trim().isEmpty) {
-                            return 'Title is required';
-                          }
-                          if (v.trim().length > 100) {
-                            return 'Title must be 100 characters or less';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 20),
-
-                      // DATE
-                      _section(lang.translate('date'), theme),
-                      _dateTile(theme),
-                      const SizedBox(height: 24),
-
-                      // CATEGORY
-                      _section(lang.translate('category'), theme),
-                      CategoryChips(
-                        transactionType: _selectedType,
-                        selectedCategory: _selectedCategory,
-                        onSelected: (cat) {
-                          setState(() => _selectedCategory = cat);
-                          
-                          if (kDebugMode) {
-                            debugPrint('🏷️ Category selected: ${cat.name}');
-                          }
-                        },
-                        getCategoryDisplayName: (category) => 
-                            _getCategoryDisplayName(category, lang), // ✅ Fixed
-                      ),
-                      const SizedBox(height: 24),
-
-                      // PAYMENT MODE
-                      _section(lang.translate('payment_mode'), theme),
-                      DropdownButtonFormField<PaymentMethod>(
-                        initialValue: _selectedPaymentMethod,
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: isDarkMode ? Colors.grey[800] : Colors.grey.shade50,
-                          prefixIcon: Icon(
-                            Icons.account_balance_wallet_rounded,
-                            color: isDarkMode ? Colors.white70 : Colors.grey.shade600,
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide(color: Colors.grey.shade300),
-                          ),
-                        ),
-                        dropdownColor: isDarkMode ? Colors.grey[900] : Colors.white,
-                        icon: Icon(Icons.keyboard_arrow_down_rounded,
-                            color: isDarkMode ? Colors.white70 : Colors.grey.shade600),
-                        items: PaymentMethod.values.map((method) {
-                          return DropdownMenuItem(
-                            value: method,
-                            child: Row(
-                              children: [
-                                Icon(
-                                  _paymentIcon(method),
-                                  size: 18,
-                                  color: isDarkMode ? Colors.white70 : Colors.blueGrey,
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  _getPaymentMethodName(method, lang),
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: isDarkMode ? Colors.white : Colors.black,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                        onChanged: (v) {
-                          if (v != null) {
-                            setState(() => _selectedPaymentMethod = v);
-                            
-                            if (kDebugMode) {
-                              debugPrint('💳 Payment method: ${v.name}');
-                            }
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 24),
-
-                      // NOTES
-                      TextFormField(
-                        controller: _descController,
-                        style: TextStyle(color: theme.colorScheme.onSurface),
-                        maxLines: 3,
-                        maxLength: 500,
-                        decoration: _inputDecoration(
-                          context,
-                          lang.translate('notes'),
-                          Icons.notes_rounded,
-                        ),
-                      ),
-                      const SizedBox(height: 120),
-                    ],
+        body: GestureDetector(
+          onTap: () => FocusScope.of(context).unfocus(),
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+                  child: _TransactionForm(
+                    formKey: _formKey,
+                    selectedType: _selectedType,
+                    selectedCategory: _selectedCategory,
+                    selectedPaymentMethod: _selectedPaymentMethod,
+                    selectedDate: _selectedDate,
+                    titleController: _titleController,
+                    amountController: _amountController,
+                    descController: _descController,
+                    onTypeChanged: (type) {
+                      if (mounted) {
+                        setState(() {
+                          _selectedType = type;
+                          _selectedCategory = null;
+                          _hasUnsavedChanges = true;
+                        });
+                      }
+                    },
+                    onCategoryChanged: (category) {
+                      if (mounted) {
+                        setState(() {
+                          _selectedCategory = category;
+                          _hasUnsavedChanges = true;
+                        });
+                      }
+                    },
+                    onPaymentMethodChanged: (method) {
+                      if (mounted) {
+                        setState(() {
+                          _selectedPaymentMethod = method;
+                          _hasUnsavedChanges = true;
+                        });
+                      }
+                    },
+                    onDateChanged: _pickDate,
+                    lang: lang,
+                    isDarkMode: isDarkMode,
                   ),
                 ),
               ),
-            ),
 
-            // BOTTOM BAR
-            SafeArea(
-              top: false,
-              child: Container(
-                padding:
-                    const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                decoration: BoxDecoration(
-                  color: theme.scaffoldBackgroundColor,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withAlpha(128),
-                      blurRadius: 8,
-                      offset: const Offset(0, -2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _isSubmitting || _isDeleting 
-                            ? null 
-                            : () {
-                                _autoSaveTimer?.cancel();
-                                Navigator.pop(context);
-                              },
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          side: BorderSide(color: theme.primaryColor),
-                        ),
-                        child: Text(
-                          lang.translate('cancel').toUpperCase(),
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: theme.primaryColor,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: _isSubmitting || _isDeleting ? null : _submit,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: theme.primaryColor,
-                          padding:
-                              const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: _isSubmitting
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Text(
-                                (widget.transaction != null
-                                        ? lang.translate('update')
-                                        : lang.translate('save'))
-                                    .toUpperCase(),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ],
-                ),
+              // BOTTOM BAR
+              _BottomBar(
+                isSubmitting: _isSubmitting,
+                isDeleting: _isDeleting,
+                onCancel: () => Navigator.pop(context),
+                onSubmit: _submit,
+                isEdit: widget.transaction != null,
+                lang: lang,
+                isDarkMode: isDarkMode,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  // ---------------- HELPERS ----------------
+  void _confirmDelete(BuildContext context) {
+    final lang = context.read<LanguageService>();
+    final theme = Theme.of(context);
+    final isDarkMode = theme.brightness == Brightness.dark;
+    
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: isDarkMode ? Colors.grey[900] : Colors.white,
+        title: Text(
+          lang.translate('delete'),
+          style: TextStyle(color: isDarkMode ? Colors.white : Colors.black),
+        ),
+        content: Text(
+          lang.translate('delete_msg'),
+          style: TextStyle(
+            color: isDarkMode ? Colors.white70 : Colors.grey.shade700,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              lang.translate('cancel'),
+              style: TextStyle(
+                color: isDarkMode ? Colors.blue.shade300 : Colors.blue,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(context);
+              if (mounted) {
+                setState(() => _isDeleting = true);
+              }
+              try {
+                await context.read<TransactionService>().deleteTransaction(widget.transaction!.id);
+                if (mounted) {
+                  Navigator.pop(context, true);
+                }
+              } catch (e, stackTrace) {
+                ErrorService.logError(
+                  e,
+                  stackTrace,
+                  context: 'Delete Transaction',
+                  showSnackbar: true,
+                  buildContext: context,
+                );
+              } finally {
+                if (mounted) {
+                  setState(() => _isDeleting = false);
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(lang.translate('delete')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ✅ PERFORMANCE OPTIMIZED AppBar
+class _AppBar extends StatelessWidget implements PreferredSizeWidget {
+  final TransactionModel? transaction;
+  final VoidCallback? onDelete;
+  final LanguageService lang;
+  final bool isDarkMode;
+
+  const _AppBar({
+    required this.transaction,
+    required this.onDelete,
+    required this.lang,
+    required this.isDarkMode,
+  });
+
+  @override
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return AppBar(
+      title: Text(
+        transaction != null
+            ? lang.translate('edit_transaction')
+            : lang.translate('add_transaction'),
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          color: theme.colorScheme.onSurface,
+        ),
+      ),
+      backgroundColor: theme.appBarTheme.backgroundColor,
+      iconTheme: theme.appBarTheme.iconTheme,
+      actions: [
+        if (transaction != null)
+          IconButton(
+            icon: const Icon(Icons.delete_outline),
+            onPressed: onDelete,
+            tooltip: lang.translate('delete'),
+          ),
+      ],
+    );
+  }
+}
+
+// ✅ PERFORMANCE OPTIMIZED Form
+class _TransactionForm extends StatelessWidget {
+  final GlobalKey<FormState> formKey;
+  final TransactionType selectedType;
+  final Category? selectedCategory;
+  final PaymentMethod selectedPaymentMethod;
+  final DateTime selectedDate;
+  final TextEditingController titleController;
+  final TextEditingController amountController;
+  final TextEditingController descController;
+  final ValueChanged<TransactionType> onTypeChanged;
+  final ValueChanged<Category> onCategoryChanged;
+  final ValueChanged<PaymentMethod> onPaymentMethodChanged;
+  final VoidCallback onDateChanged;
+  final LanguageService lang;
+  final bool isDarkMode;
+
+  const _TransactionForm({
+    required this.formKey,
+    required this.selectedType,
+    required this.selectedCategory,
+    required this.selectedPaymentMethod,
+    required this.selectedDate,
+    required this.titleController,
+    required this.amountController,
+    required this.descController,
+    required this.onTypeChanged,
+    required this.onCategoryChanged,
+    required this.onPaymentMethodChanged,
+    required this.onDateChanged,
+    required this.lang,
+    required this.isDarkMode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Form(
+      key: formKey,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _TypeToggle(
+            selectedType: selectedType,
+            onTypeChanged: onTypeChanged,
+            lang: lang,
+            isDarkMode: isDarkMode,
+          ),
+          const SizedBox(height: 24),
+
+          // AMOUNT
+          TextFormField(
+            controller: amountController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.bold,
+              color: theme.colorScheme.onSurface,
+            ),
+            decoration: _inputDecoration(
+              context,
+              lang.translate('amount'),
+              Icons.currency_rupee_rounded,
+            ),
+            validator: (v) {
+              if (v == null || v.isEmpty) {
+                return lang.translate('amount_required');
+              }
+              final n = double.tryParse(v);
+              if (n == null) {
+                return lang.translate('valid_number');
+              }
+              if (n <= 0) {
+                return lang.translate('amount_positive');
+              }
+              if (n > 1000000000) {
+                return lang.translate('amount_too_large');
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 20),
+
+          // TITLE
+          TextFormField(
+            controller: titleController,
+            style: TextStyle(color: theme.colorScheme.onSurface),
+            decoration: _inputDecoration(
+              context,
+              lang.translate('title_hint'),
+              Icons.edit_note_rounded,
+            ),
+            maxLength: 100,
+            validator: (v) {
+              if (v == null || v.trim().isEmpty) {
+                return lang.translate('title_required');
+              }
+              if (v.trim().length > 100) {
+                return lang.translate('title_too_long');
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 20),
+
+          // DATE
+          _section(lang.translate('date'), theme),
+          _DateTile(
+            date: selectedDate,
+            onTap: onDateChanged,
+            isDarkMode: isDarkMode,
+          ),
+          const SizedBox(height: 24),
+
+          // CATEGORY
+          _section(lang.translate('category'), theme),
+          CategoryChips(
+            transactionType: selectedType,
+            selectedCategory: selectedCategory,
+            onSelected: onCategoryChanged,
+          ),
+          const SizedBox(height: 24),
+
+          // PAYMENT MODE
+          _section(lang.translate('payment_mode'), theme),
+          DropdownButtonFormField<PaymentMethod>(
+            initialValue: selectedPaymentMethod,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: isDarkMode ? Colors.grey[800] : Colors.grey.shade50,
+              prefixIcon: Icon(
+                Icons.account_balance_wallet_rounded,
+                color: isDarkMode ? Colors.white70 : Colors.grey.shade600,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: BorderSide(color: Colors.grey.shade300),
+              ),
+            ),
+            dropdownColor: isDarkMode ? Colors.grey[900] : Colors.white,
+            icon: Icon(Icons.keyboard_arrow_down_rounded,
+                color: isDarkMode ? Colors.white70 : Colors.grey.shade600),
+            items: PaymentMethod.values.map((method) {
+              return DropdownMenuItem(
+                value: method,
+                child: Row(
+                  children: [
+                    Icon(
+                      _paymentIcon(method),
+                      size: 18,
+                      color: isDarkMode ? Colors.white70 : Colors.blueGrey,
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      _getPaymentMethodName(method, lang),
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: isDarkMode ? Colors.white : Colors.black,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+            onChanged: (v) => v != null ? onPaymentMethodChanged(v) : null,
+          ),
+          const SizedBox(height: 24),
+
+          // DESCRIPTION
+          TextFormField(
+            controller: descController,
+            style: TextStyle(color: theme.colorScheme.onSurface),
+            maxLines: 3,
+            maxLength: 500,
+            decoration: _inputDecoration(
+              context,
+              lang.translate('description'),
+              Icons.notes_rounded,
+            ),
+          ),
+          const SizedBox(height: 120),
+        ],
+      ),
+    );
+  }
 
   Widget _section(String text, ThemeData theme) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
@@ -631,120 +728,14 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     );
   }
 
-  Widget _dateTile(ThemeData theme) => InkWell(
-        onTap: _pickDate,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: theme.brightness == Brightness.dark 
-                  ? Colors.grey.shade700 
-                  : Colors.grey.shade300,
-            ),
-            borderRadius: BorderRadius.circular(14),
-            color: theme.brightness == Brightness.dark 
-                ? Colors.grey[800] 
-                : Colors.grey.shade50,
-          ),
-          child: Row(
-            children: [
-              Icon(
-                Icons.calendar_today_rounded,
-                color: theme.brightness == Brightness.dark 
-                    ? Colors.white70 
-                    : Colors.grey.shade600,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                DateFormat('dd/MM/yyyy').format(_selectedDate),
-                style: TextStyle(
-                  fontSize: 16,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              const Spacer(),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: theme.brightness == Brightness.dark 
-                    ? Colors.white70 
-                    : Colors.grey.shade600,
-              ),
-            ],
-          ),
-        ),
-      );
-
-  Widget _buildTypeToggle(LanguageService lang, ThemeData theme) {
-    final isDarkMode = theme.brightness == Brightness.dark;
-    
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: isDarkMode ? Colors.grey[800] : Colors.grey.shade200,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          _typeBtn(TransactionType.expense,
-              lang.translate('expense'), AppConstants.expenseColor, theme),
-          _typeBtn(TransactionType.income,
-              lang.translate('income'), AppConstants.incomeColor, theme),
-        ],
-      ),
-    );
-  }
-
-  Widget _typeBtn(TransactionType type, String text, Color color, ThemeData theme) {
-    final selected = _selectedType == type;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          setState(() {
-            _selectedType = type;
-            _selectedCategory = null;
-          });
-          
-          if (kDebugMode) {
-            debugPrint('💰 Transaction type: ${type.name}');
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: selected ? color : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Center(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: selected ? Colors.white : 
-                    (theme.brightness == Brightness.dark ? Colors.white70 : Colors.grey.shade700),
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   IconData _paymentIcon(PaymentMethod method) {
     switch (method) {
-      case PaymentMethod.cash:
-        return Icons.money_rounded;
-      case PaymentMethod.upi:
-        return Icons.qr_code_rounded;
-      case PaymentMethod.card:
-        return Icons.credit_card_rounded;
-      case PaymentMethod.netBanking:
-        return Icons.account_balance_rounded;
-      case PaymentMethod.wallet:
-        return Icons.account_balance_wallet_rounded;
-      default:
-        return Icons.payments_rounded;
+      case PaymentMethod.cash: return Icons.money_rounded;
+      case PaymentMethod.upi: return Icons.qr_code_rounded;
+      case PaymentMethod.card: return Icons.credit_card_rounded;
+      case PaymentMethod.netBanking: return Icons.account_balance_rounded;
+      case PaymentMethod.wallet: return Icons.account_balance_wallet_rounded;
+      default: return Icons.payments_rounded;
     }
   }
 
@@ -755,87 +746,238 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         case PaymentMethod.upi: return 'UPI';
         case PaymentMethod.card: return 'कार्ड';
         case PaymentMethod.netBanking: return 'नेट बैंकिंग';
-        case PaymentMethod.wallet: return 'डिजिटल वॉलेट';
-        default: return method.name;
+        case PaymentMethod.wallet: return 'वॉलेट';
+        case PaymentMethod.other: return 'अन्य';
       }
     }
     return method.name[0].toUpperCase() + method.name.substring(1);
   }
+}
 
-  void _confirmDelete(BuildContext context, LanguageService lang) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        // ✅ FIX: Use dialogTheme instead of dialogBackgroundColor
-        backgroundColor: Theme.of(context).dialogTheme.backgroundColor,
-        title: Text(
-          lang.isHindi ? 'हटाएं?' : 'Delete?',
-          style: TextStyle(color: Theme.of(context).colorScheme.onSurface),
-        ),
-        content: Text(
-          lang.isHindi
-            ? 'क्या आप इस एंट्री को हटाना चाहते हैं? यह क्रिया वापस नहीं की जा सकती।'
-            : 'Are you sure you want to delete this transaction? This action cannot be undone.',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurface.withAlpha(178), // ✅ FIX: 0.7 opacity = 178 alpha
+// ✅ Type Toggle
+class _TypeToggle extends StatelessWidget {
+  final TransactionType selectedType;
+  final ValueChanged<TransactionType> onTypeChanged;
+  final LanguageService lang;
+  final bool isDarkMode;
+
+  const _TypeToggle({
+    required this.selectedType,
+    required this.onTypeChanged,
+    required this.lang,
+    required this.isDarkMode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: isDarkMode ? Colors.grey[800] : Colors.grey.shade200,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          _buildTypeButton(
+            TransactionType.expense,
+            lang.translate('expense'),
+            const Color(0xFFD63031),
+            theme,
+            isDarkMode,
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(lang.translate('cancel')),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              setState(() => _isDeleting = true);
-              try {
-                await context.read<TransactionService>().deleteTransaction(widget.transaction!.id);
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(lang.translate('delete_msg')),
-                      duration: const Duration(seconds: 3),
-                      behavior: SnackBarBehavior.floating,
-                      action: SnackBarAction(
-                        label: lang.translate('undo'),
-                        onPressed: () async {
-                          try {
-                            await context.read<TransactionService>().undoDelete();
-                          } catch (e, stackTrace) {
-                            ErrorService.logError(
-                              e, 
-                              stackTrace, 
-                              context: 'Undo Delete from Snackbar',
-                              showSnackbar: true,
-                              buildContext: context,
-                            );
-                          }
-                        },
-                      ),
-                    ),
-                  );
-                  Navigator.pop(context, true);
-                }
-              } catch (e, stackTrace) {
-                ErrorService.logError(
-                  e,
-                  stackTrace,
-                  context: 'Delete Transaction',
-                  showSnackbar: true,
-                  buildContext: context,
-                );
-              } finally {
-                if (mounted) setState(() => _isDeleting = false);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
-            ),
-            child: Text(lang.translate('delete')),
+          _buildTypeButton(
+            TransactionType.income,
+            lang.translate('income'),
+            const Color(0xFF00B894),
+            theme,
+            isDarkMode,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildTypeButton(
+    TransactionType type,
+    String text,
+    Color color,
+    ThemeData theme,
+    bool isDarkMode,
+  ) {
+    final isSelected = selectedType == type;
+    
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => onTypeChanged(type),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: isSelected ? color : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Center(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: isSelected ? Colors.white : 
+                    (isDarkMode ? Colors.white70 : Colors.grey.shade700),
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ✅ Date Tile
+class _DateTile extends StatelessWidget {
+  final DateTime date;
+  final VoidCallback onTap;
+  final bool isDarkMode;
+
+  const _DateTile({
+    required this.date,
+    required this.onTap,
+    required this.isDarkMode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: isDarkMode ? Colors.grey.shade700 : Colors.grey.shade300,
+          ),
+          borderRadius: BorderRadius.circular(14),
+          color: isDarkMode ? Colors.grey[800] : Colors.grey.shade50,
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.calendar_today_rounded,
+              color: isDarkMode ? Colors.white70 : Colors.grey.shade600,
+            ),
+            const SizedBox(width: 12),
+            Text(
+              DateFormat('dd/MM/yyyy').format(date),
+              style: TextStyle(
+                fontSize: 16,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            const Spacer(),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: isDarkMode ? Colors.white70 : Colors.grey.shade600,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ✅ Bottom Bar
+class _BottomBar extends StatelessWidget {
+  final bool isSubmitting;
+  final bool isDeleting;
+  final VoidCallback onCancel;
+  final VoidCallback onSubmit;
+  final bool isEdit;
+  final LanguageService lang;
+  final bool isDarkMode;
+
+  const _BottomBar({
+    required this.isSubmitting,
+    required this.isDeleting,
+    required this.onCancel,
+    required this.onSubmit,
+    required this.isEdit,
+    required this.lang,
+    required this.isDarkMode,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        decoration: BoxDecoration(
+          color: theme.scaffoldBackgroundColor,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.1),
+              blurRadius: 8,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: isSubmitting || isDeleting ? null : onCancel,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  side: BorderSide(color: theme.primaryColor),
+                ),
+                child: Text(
+                  lang.translate('cancel').toUpperCase(),
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: theme.primaryColor,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: isSubmitting || isDeleting ? null : onSubmit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: theme.primaryColor,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: isSubmitting
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        (isEdit ? lang.translate('update') : lang.translate('save')).toUpperCase(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

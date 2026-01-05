@@ -15,17 +15,22 @@ class ErrorService {
     final errorInfo = {
       'timestamp': DateTime.now(),
       'error': error.toString(),
-      'stackTrace': stackTrace.toString(),
+      'stackTrace': stackTrace.toString().split('\n').take(5).join('\n'), // Limit stack trace
       'context': context,
     };
     
     _errorLogs.add(errorInfo);
     
+    // Keep only last 100 errors
+    if (_errorLogs.length > 100) {
+      _errorLogs.removeAt(0);
+    }
+    
     // Debug print
     if (kDebugMode) {
       debugPrint('🚨 ERROR [${DateTime.now()}]: $error');
       debugPrint('📝 Context: $context');
-      debugPrint('🔍 StackTrace: $stackTrace');
+      debugPrint('🔍 StackTrace: ${stackTrace.toString().split('\n').first}');
     }
     
     // Show snackbar if requested
@@ -51,7 +56,9 @@ class ErrorService {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(title),
-        content: Text(message),
+        content: SingleChildScrollView(
+          child: Text(message),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -70,12 +77,11 @@ class ErrorService {
     );
   }
   
-  static List<Map<String, dynamic>> get errorLogs => _errorLogs;
+  static List<Map<String, dynamic>> get errorLogs => List.from(_errorLogs);
   
   static void clearLogs() => _errorLogs.clear();
   
   static Future<void> saveLogsToFile() async {
-    // Implement file saving logic if needed
     if (kDebugMode) {
       debugPrint('📋 Error logs saved (${_errorLogs.length} entries)');
     }

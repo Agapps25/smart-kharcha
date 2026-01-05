@@ -1,0 +1,116 @@
+{
+  "app": {
+    "title": "Smart Kharcha",
+    "welcome": "Welcome",
+    "get_started": "Get Started"
+  },
+  "common": {
+    "balance": "Balance",
+    "income": "Income",
+    "expense": "Expense",
+    "save": "SAVE",
+    "cancel": "CANCEL",
+    "update": "UPDATE",
+    "delete": "Delete",
+    "ok": "OK",
+    "skip": "Skip",
+    "next": "Next",
+    "undo": "UNDO",
+    "confirm": "Confirm"
+  },
+  "home": {
+    "net_balance": "Net Balance",
+    "new_entry": "New Entry",
+    "no_data": "No transactions found",
+    "recent_transactions": "Recent Transactions",
+    "view_all": "View All",
+    "add_first_transaction": "Add your first transaction"
+  },
+  "transactions": {
+    "add_transaction": "Add Transaction",
+    "edit_transaction": "Edit Transaction",
+    "edit_entry": "Edit Entry",
+    "all_transactions": "All Transactions",
+    "no_transactions": "No transactions for this period",
+    "amount": "Amount",
+    "title_hint": "Title / Note",
+    "description": "Description",
+    "category": "Category",
+    "payment_mode": "Payment Mode",
+    "search_hint": "Search title, category, amount...",
+    "delete_msg": "Transaction deleted",
+    "date": "Date",
+    "enter_amount": "Enter Amount",
+    "amount_required": "Amount is required",
+    "title_required": "Title is required",
+    "income_type": "Income",
+    "expense_type": "Expense",
+    "select_type": "Select Type",
+    "transactions": "Transactions"
+  },
+  "filters": {
+    "today": "Today",
+    "weekly": "Weekly",
+    "monthly": "Monthly",
+    "all": "All",
+    "all_time": "All Time",
+    "filter_by": "Filter by",
+    "sort_by": "Sort by",
+    "newest_first": "Newest First",
+    "oldest_first": "Oldest First",
+    "high_to_low": "High to Low",
+    "low_to_high": "Low to High",
+    "type_filter": "Type",
+    "select_period": "Select Period",
+    "custom_period": "Custom Period",
+    "clear_filter": "Clear Filter"
+  },
+  "reports": {
+    "reports": "Reports",
+    "spending_by_category": "Spending by Category",
+    "total_income": "Total Income",
+    "total_expense": "Total Expense",
+    "category_details": "Category Details"
+  },
+  "settings": {
+    "settings": "Settings",
+    "general": "General",
+    "language": "Language",
+    "export_pdf": "Export to PDF",
+    "export_excel": "Export to Excel",
+    "export_success": "Export successful",
+    "support": "Support",
+    "contact_us": "Contact Us",
+    "privacy_policy": "Privacy Policy",
+    "terms_of_service": "Terms of Service",
+    "clear_data": "Clear All Data",
+    "clear_warning": "This will delete all transactions permanently.",
+    "delete_all": "Delete All"
+  },
+  "categories": {
+    "food": "Food",
+    "transport": "Transport",
+    "shopping": "Shopping",
+    "bills": "Bills",
+    "entertainment": "Entertainment",
+    "health": "Health",
+    "education": "Education",
+    "other": "Other"
+  },
+  "payment_modes": {
+    "cash": "Cash",
+    "card": "Card",
+    "upi": "UPI",
+    "online": "Online"
+  },
+  "plural": {
+    "transaction": {
+      "one": "{{count}} transaction",
+      "other": "{{count}} transactions"
+    },
+    "day": {
+      "one": "{{count}} day ago",
+      "other": "{{count}} days ago"
+    }
+  }
+}

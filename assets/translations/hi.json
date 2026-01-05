@@ -1,0 +1,116 @@
+{
+  "app": {
+    "title": "स्मार्ट खर्चा",
+    "welcome": "स्वागत है",
+    "get_started": "शुरू करें"
+  },
+  "common": {
+    "balance": "बैलेंस",
+    "income": "आय",
+    "expense": "खर्च",
+    "save": "सुरक्षित करें",
+    "cancel": "रद्द करें",
+    "update": "अपडेट करें",
+    "delete": "हटाएं",
+    "ok": "ठीक है",
+    "skip": "छोड़ें",
+    "next": "अगला",
+    "undo": "वापस लें",
+    "confirm": "पुष्टि करें"
+  },
+  "home": {
+    "net_balance": "कुल बैलेंस",
+    "new_entry": "नई एंट्री",
+    "no_data": "कोई डेटा नहीं मिला",
+    "recent_transactions": "हाल के लेन-देन",
+    "view_all": "सभी देखें",
+    "add_first_transaction": "अपना पहला लेन-देन जोड़ें"
+  },
+  "transactions": {
+    "add_transaction": "लेन-देन जोड़ें",
+    "edit_transaction": "लेन-देन बदलें",
+    "edit_entry": "एंट्री बदलें",
+    "all_transactions": "सभी लेन-देन",
+    "no_transactions": "इस अवधि में कोई लेन-देन नहीं",
+    "amount": "राशि",
+    "title_hint": "शीर्षक / नोट",
+    "description": "विवरण",
+    "category": "श्रेणी",
+    "payment_mode": "भुगतान का तरीका",
+    "search_hint": "शीर्षक, श्रेणी, राशि खोजें...",
+    "delete_msg": "एंट्री हटा दी गई",
+    "date": "तारीख",
+    "enter_amount": "राशि दर्ज करें",
+    "amount_required": "राशि आवश्यक है",
+    "title_required": "शीर्षक आवश्यक है",
+    "income_type": "आय",
+    "expense_type": "खर्च",
+    "select_type": "प्रकार चुनें",
+    "transactions": "लेन-देन"
+  },
+  "filters": {
+    "today": "आज",
+    "weekly": "साप्ताहिक",
+    "monthly": "मासिक",
+    "all": "सभी",
+    "all_time": "सभी समय",
+    "filter_by": "फ़िल्टर करें",
+    "sort_by": "क्रमबद्ध करें",
+    "newest_first": "नवीनतम पहले",
+    "oldest_first": "पुराना पहले",
+    "high_to_low": "उच्च से निम्न",
+    "low_to_high": "निम्न से उच्च",
+    "type_filter": "प्रकार",
+    "select_period": "अवधि चुनें",
+    "custom_period": "कस्टम अवधि",
+    "clear_filter": "फ़िल्टर साफ करें"
+  },
+  "reports": {
+    "reports": "रिपोर्ट्स",
+    "spending_by_category": "श्रेणी अनुसार खर्च",
+    "total_income": "कुल आय",
+    "total_expense": "कुल खर्च",
+    "category_details": "श्रेणी विवरण"
+  },
+  "settings": {
+    "settings": "सेटिंग्स",
+    "general": "सामान्य",
+    "language": "भाषा",
+    "export_pdf": "PDF में निर्यात करें",
+    "export_excel": "Excel में निर्यात करें",
+    "export_success": "निर्यात सफल",
+    "support": "सहायता",
+    "contact_us": "संपर्क करें",
+    "privacy_policy": "गोपनीयता नीति",
+    "terms_of_service": "सेवा की शर्तें",
+    "clear_data": "सभी डेटा साफ करें",
+    "clear_warning": "यह सभी लेन-देन स्थायी रूप से हटा देगा।",
+    "delete_all": "सब हटाएं"
+  },
+  "categories": {
+    "food": "खाना",
+    "transport": "यातायात",
+    "shopping": "शॉपिंग",
+    "bills": "बिल",
+    "entertainment": "मनोरंजन",
+    "health": "स्वास्थ्य",
+    "education": "शिक्षा",
+    "other": "अन्य"
+  },
+  "payment_modes": {
+    "cash": "कैश",
+    "card": "कार्ड",
+    "upi": "यूपीआई",
+    "online": "ऑनलाइन"
+  },
+  "plural": {
+    "transaction": {
+      "one": "{{count}} लेन-देन",
+      "other": "{{count}} लेन-देन"
+    },
+    "day": {
+      "one": "{{count}} दिन पहले",
+      "other": "{{count}} दिन पहले"
+    }
+  }
+}

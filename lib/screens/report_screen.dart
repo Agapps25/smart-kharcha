@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 
 import '../services/transaction_service.dart';
-import '../services/language_service.dart';
+import '../localization/language_service.dart';
+import '../localization/localization_keys.dart' as keys;  // ✅ Updated
 import '../models/transaction.dart' as trans_model;
-import '../utils/constants.dart';
+import '../models/enums.dart' as report_enums;
+import '../utils/category_utils.dart';
 
 class ReportScreen extends StatefulWidget {
   const ReportScreen({super.key});
@@ -16,223 +18,534 @@ class ReportScreen extends StatefulWidget {
 }
 
 class _ReportScreenState extends State<ReportScreen> {
-  TimeFilter _selectedTimeFilter = TimeFilter.monthly;
+  report_enums.TimeFilter _selectedTimeFilter = report_enums.TimeFilter.monthly;
+  DateTimeRange? _customDateRange;
   trans_model.TransactionType _selectedType = trans_model.TransactionType.expense;
+  int? _touchedIndex;
 
   @override
   Widget build(BuildContext context) {
-    final service = context.watch<TransactionService>();
     final lang = context.watch<LanguageService>();
-    final currency = NumberFormat.currency(locale: 'en_IN', symbol: '₹');
-
-    // Apply time filter temporarily for this screen
-    service.setTimeFilter(_selectedTimeFilter);
     
-    // Get data based on selected type
-    final Map<trans_model.Category, double> dataMap = _selectedType == trans_model.TransactionType.expense
-        ? service.categoryWiseExpenses
-        : service.categoryWiseIncome;
-
-    final totalAmount = dataMap.values.fold(0.0, (sum, amount) => sum + amount);
-    final totalTransactions = _selectedType == trans_model.TransactionType.expense
-        ? service.transactions.where((t) => t.type == trans_model.TransactionType.expense).length
-        : service.transactions.where((t) => t.type == trans_model.TransactionType.income).length;
-
     return Scaffold(
       appBar: AppBar(
-        title: Text(lang.translate('reports')),
+        title: Text(lang.translate(keys.TranslationKeys.reports)),  // ✅ Updated
         actions: [
-          PopupMenuButton<TimeFilter>(
+          if (_selectedTimeFilter == report_enums.TimeFilter.custom)
+            IconButton(
+              icon: const Icon(Icons.calendar_today),
+              onPressed: () => _showDateRangePicker(context, lang),
+              tooltip: lang.translate('filters.select_date_range'),  // ✅ Note: इस key को आपको add करना होगा
+            ),
+          PopupMenuButton<report_enums.TimeFilter>(
             icon: const Icon(Icons.filter_alt_outlined),
             onSelected: (filter) {
-              setState(() => _selectedTimeFilter = filter);
+              setState(() {
+                _selectedTimeFilter = filter;
+                if (filter != report_enums.TimeFilter.custom) {
+                  _customDateRange = null;
+                }
+              });
             },
             itemBuilder: (context) => [
               PopupMenuItem(
-                value: TimeFilter.today,
-                child: Text(lang.translate('today')),
+                value: report_enums.TimeFilter.today,
+                child: Text(lang.translate(keys.TranslationKeys.today)),  // ✅ Updated
               ),
               PopupMenuItem(
-                value: TimeFilter.weekly,
-                child: Text(lang.translate('weekly')),
+                value: report_enums.TimeFilter.weekly,
+                child: Text(lang.translate(keys.TranslationKeys.weekly)),  // ✅ Updated
               ),
               PopupMenuItem(
-                value: TimeFilter.monthly,
-                child: Text(lang.translate('monthly')),
+                value: report_enums.TimeFilter.monthly,
+                child: Text(lang.translate(keys.TranslationKeys.monthly)),  // ✅ Updated
               ),
               PopupMenuItem(
-                value: TimeFilter.all,
-                child: Text(lang.translate('all')),
+                value: report_enums.TimeFilter.all,
+                child: Text(lang.translate(keys.TranslationKeys.all)),  // ✅ Updated
+              ),
+              PopupMenuItem(
+                value: report_enums.TimeFilter.custom,
+                child: Text(lang.translate('filters.custom_range')),  // ✅ Note: इस key को add करें
               ),
             ],
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 🔖 FILTER CONTROLS
-            Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SegmentedButton<trans_model.TransactionType>(
-                        segments: [
-                          ButtonSegment(
-                            value: trans_model.TransactionType.expense,
-                            label: Text(lang.translate('expense')),
-                            icon: const Icon(Icons.arrow_downward, size: 16),
-                          ),
-                          ButtonSegment(
-                            value: trans_model.TransactionType.income,
-                            label: Text(lang.translate('income')),
-                            icon: const Icon(Icons.arrow_upward, size: 16),
-                          ),
-                        ],
-                        selected: {_selectedType},
-                        onSelectionChanged: (Set<trans_model.TransactionType> newSelection) {
-                          setState(() => _selectedType = newSelection.first);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            
-            const SizedBox(height: 16),
-
-            // 📊 SUMMARY CARDS
-            Row(
-              children: [
-                Expanded(
-                  child: _summaryCard(
-                    context,
-                    lang.isHindi ? 'कुल राशि' : 'Total Amount',
-                    currency.format(totalAmount),
-                    _selectedType == trans_model.TransactionType.income 
-                        ? AppConstants.incomeColor 
-                        : AppConstants.expenseColor,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _summaryCard(
-                    context,
-                    lang.isHindi ? 'लेन-देन' : 'Transactions',
-                    totalTransactions.toString(),
-                    Colors.blue,
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 16),
-
-            // 📊 CHART TITLE
-            Text(
-              lang.translate('spending_by_category'),
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _timeFilterLabel(_selectedTimeFilter, lang),
-              style: TextStyle(
-                color: Colors.grey.shade600,
-                fontSize: 14,
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // PIE CHART
-            SizedBox(
-              height: 280,
-              child: dataMap.isEmpty
-                  ? _buildEmptyState(lang)
-                  : PieChart(
-                      PieChartData(
-                        sections: _buildSections(dataMap, totalAmount),
-                        sectionsSpace: 2,
-                        centerSpaceRadius: 50,
-                        pieTouchData: PieTouchData(
-                          touchCallback: (FlTouchEvent event, pieTouchResponse) {},
-                        ),
-                      ),
-                    ),
-            ),
-
-            const SizedBox(height: 30),
-
-            // LEGEND TITLE
-            Text(
-              lang.isHindi ? 'श्रेणी विवरण' : 'Category Details',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // LEGEND LIST
-            ...dataMap.entries.map((entry) {
-              final percentage = totalAmount > 0 
-                  ? (entry.value / totalAmount * 100).toStringAsFixed(1)
-                  : '0.0';
-                  
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: _getCategoryColor(entry.key).withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      _getCategoryIcon(entry.key),
-                      color: _getCategoryColor(entry.key),
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(
-                    _getCategoryName(entry.key, lang),
-                    style: const TextStyle(fontWeight: FontWeight.w500),
-                  ),
-                  subtitle: Text('$percentage%'),
-                  trailing: Text(
-                    currency.format(entry.value),
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: _selectedType == trans_model.TransactionType.income 
-                          ? AppConstants.incomeColor 
-                          : AppConstants.expenseColor,
-                    ),
-                  ),
-                ),
-              );
-            }).toList(),
-            
-            if (dataMap.isEmpty) const SizedBox(height: 100),
-          ],
-        ),
+      body: Selector<TransactionService, List<trans_model.TransactionModel>>(
+        selector: (context, service) => service.allTransactions,
+        builder: (context, transactions, child) {
+          return _buildReportContent(transactions, lang);
+        },
       ),
     );
   }
 
-  // ---------------- HELPERS ----------------
+  Widget _buildReportContent(
+    List<trans_model.TransactionModel> transactions,
+    LanguageService lang,
+  ) {
+    final filteredTransactions = _filterTransactions(
+      transactions,
+      _selectedTimeFilter,
+      _selectedType,
+      _customDateRange,
+    );
 
-  Widget _buildEmptyState(LanguageService lang) {
+    final dataMap = _calculateCategoryTotals(filteredTransactions);
+    final totalAmount = dataMap.values.fold(0.0, (sum, amount) => sum + amount);
+
+    return ReportContent(
+      selectedType: _selectedType,
+      selectedFilter: _selectedTimeFilter,
+      customDateRange: _customDateRange,
+      dataMap: dataMap,
+      totalAmount: totalAmount,
+      totalTransactions: filteredTransactions.length,
+      onTypeChanged: (type) => setState(() => _selectedType = type),
+      touchedIndex: _touchedIndex,
+      onChartTouch: (index) => setState(() => _touchedIndex = index),
+      lang: lang,
+    );
+  }
+
+  List<trans_model.TransactionModel> _filterTransactions(
+    List<trans_model.TransactionModel> transactions,
+    report_enums.TimeFilter filter,
+    trans_model.TransactionType type,
+    DateTimeRange? customRange,
+  ) {
+    final now = DateTime.now();
+    List<trans_model.TransactionModel> result = transactions.where((t) => t.type == type).toList();
+
+    switch (filter) {
+      case report_enums.TimeFilter.today:
+        result = result.where((t) =>
+          t.date.year == now.year &&
+          t.date.month == now.month &&
+          t.date.day == now.day
+        ).toList();
+        break;
+      case report_enums.TimeFilter.weekly:
+        final weekAgo = now.subtract(const Duration(days: 7));
+        result = result.where((t) => t.date.isAfter(weekAgo)).toList();
+        break;
+      case report_enums.TimeFilter.monthly:
+        result = result.where((t) =>
+          t.date.year == now.year &&
+          t.date.month == now.month
+        ).toList();
+        break;
+      case report_enums.TimeFilter.custom:
+        if (customRange != null) {
+          result = result.where((t) =>
+            t.date.isAfter(customRange.start.subtract(const Duration(days: 1))) &&
+            t.date.isBefore(customRange.end.add(const Duration(days: 1)))
+          ).toList();
+        }
+        break;
+      case report_enums.TimeFilter.all:
+        break;
+    }
+
+    return result;
+  }
+
+  Map<trans_model.Category, double> _calculateCategoryTotals(
+    List<trans_model.TransactionModel> transactions,
+  ) {
+    final Map<trans_model.Category, double> result = {};
+    
+    for (final transaction in transactions) {
+      result[transaction.category] = 
+          (result[transaction.category] ?? 0) + transaction.amount;
+    }
+    
+    return result;
+  }
+
+  Future<void> _showDateRangePicker(
+    BuildContext context, 
+    LanguageService lang,
+  ) async {
+    final initialDateRange = _customDateRange ?? DateTimeRange(
+      start: DateTime.now().subtract(const Duration(days: 30)),
+      end: DateTime.now(),
+    );
+
+    final pickedRange = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDateRange: initialDateRange,
+      locale: Locale(lang.currentLocale.split('_').first),
+      helpText: lang.translate('filters.select_date_range'),  // ✅ Note: add this key
+      cancelText: lang.translate(keys.TranslationKeys.cancel),  // ✅ Updated
+      confirmText: lang.translate(keys.TranslationKeys.confirm),  // ✅ Updated
+    );
+
+    if (pickedRange != null) {
+      setState(() => _customDateRange = pickedRange);
+    }
+  }
+}
+
+class ReportContent extends StatelessWidget {
+  final trans_model.TransactionType selectedType;
+  final report_enums.TimeFilter selectedFilter;
+  final DateTimeRange? customDateRange;
+  final Map<trans_model.Category, double> dataMap;
+  final double totalAmount;
+  final int totalTransactions;
+  final ValueChanged<trans_model.TransactionType> onTypeChanged;
+  final int? touchedIndex;
+  final ValueChanged<int?> onChartTouch;
+  final LanguageService lang;
+
+  const ReportContent({
+    super.key,
+    required this.selectedType,
+    required this.selectedFilter,
+    this.customDateRange,
+    required this.dataMap,
+    required this.totalAmount,
+    required this.totalTransactions,
+    required this.onTypeChanged,
+    this.touchedIndex,
+    required this.onChartTouch,
+    required this.lang,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // Fallback locale if currentLocale is not available
+    final localeCode = lang.currentLocale.isNotEmpty ? lang.currentLocale : 'en_IN';
+    final currency = NumberFormat.currency(
+      locale: localeCode,
+      symbol: '₹', // ✅ Hardcoded for now, add currency_symbol key in TranslationKeys if needed
+    );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // FILTER CONTROLS
+          TypeFilterCard(
+            selectedType: selectedType,
+            onTypeChanged: onTypeChanged,
+            lang: lang,
+          ),
+          
+          const SizedBox(height: 16),
+
+          // SUMMARY CARDS
+          SummaryCardsRow(
+            selectedType: selectedType,
+            totalAmount: totalAmount,
+            totalTransactions: totalTransactions,
+            lang: lang,
+            currency: currency,
+          ),
+
+          const SizedBox(height: 16),
+
+          // CHART SECTION
+          ChartSection(
+            selectedFilter: selectedFilter,
+            customDateRange: customDateRange,
+            dataMap: dataMap,
+            totalAmount: totalAmount,
+            selectedType: selectedType,
+            touchedIndex: touchedIndex,
+            onChartTouch: onChartTouch,
+            lang: lang,
+          ),
+
+          const SizedBox(height: 30),
+
+          // CATEGORY LIST
+          CategoryListSection(
+            dataMap: dataMap,
+            totalAmount: totalAmount,
+            selectedType: selectedType,
+            touchedIndex: touchedIndex,
+            lang: lang,
+            currency: currency,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class TypeFilterCard extends StatelessWidget {
+  final trans_model.TransactionType selectedType;
+  final ValueChanged<trans_model.TransactionType> onTypeChanged;
+  final LanguageService lang;
+
+  const TypeFilterCard({
+    super.key,
+    required this.selectedType,
+    required this.onTypeChanged,
+    required this.lang,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: SegmentedButton<trans_model.TransactionType>(
+          segments: [
+            ButtonSegment(
+              value: trans_model.TransactionType.expense,
+              label: Text(lang.translate(keys.TranslationKeys.expense)),  // ✅ Updated
+              icon: const Icon(Icons.arrow_downward, size: 16),
+            ),
+            ButtonSegment(
+              value: trans_model.TransactionType.income,
+              label: Text(lang.translate(keys.TranslationKeys.income)),  // ✅ Updated
+              icon: const Icon(Icons.arrow_upward, size: 16),
+            ),
+          ],
+          selected: {selectedType},
+          onSelectionChanged: (Set<trans_model.TransactionType> newSelection) {
+            onTypeChanged(newSelection.first);
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class SummaryCardsRow extends StatelessWidget {
+  final trans_model.TransactionType selectedType;
+  final double totalAmount;
+  final int totalTransactions;
+  final LanguageService lang;
+  final NumberFormat currency;
+
+  const SummaryCardsRow({
+    super.key,
+    required this.selectedType,
+    required this.totalAmount,
+    required this.totalTransactions,
+    required this.lang,
+    required this.currency,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: SummaryCard(
+            title: selectedType == trans_model.TransactionType.income 
+                ? lang.translate(keys.TranslationKeys.totalIncome)  // ✅ Updated
+                : lang.translate(keys.TranslationKeys.totalExpense),  // ✅ Updated
+            value: currency.format(totalAmount),
+            color: selectedType == trans_model.TransactionType.income 
+                ? const Color(0xFF00B894)
+                : const Color(0xFFD63031),
+            icon: selectedType == trans_model.TransactionType.income
+                ? Icons.arrow_upward
+                : Icons.arrow_downward,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: SummaryCard(
+            title: lang.translate(keys.TranslationKeys.transactions),  // ✅ Updated
+            value: totalTransactions.toString(),
+            color: Theme.of(context).primaryColor,
+            icon: Icons.list_alt,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class SummaryCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final Color color;
+  final IconData icon;
+
+  const SummaryCard({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.color,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return const Card(
+      elevation: 2,
+      child: Padding(
+        padding: EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+      ),
+    );
+  }
+}
+
+class ChartSection extends StatelessWidget {
+  final report_enums.TimeFilter selectedFilter;
+  final DateTimeRange? customDateRange;
+  final Map<trans_model.Category, double> dataMap;
+  final double totalAmount;
+  final trans_model.TransactionType selectedType;
+  final int? touchedIndex;
+  final ValueChanged<int?> onChartTouch;
+  final LanguageService lang;
+
+  const ChartSection({
+    super.key,
+    required this.selectedFilter,
+    this.customDateRange,
+    required this.dataMap,
+    required this.totalAmount,
+    required this.selectedType,
+    this.touchedIndex,
+    required this.onChartTouch,
+    required this.lang,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          lang.translate(keys.TranslationKeys.spendingByCategory),  // ✅ Updated
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          _getFilterLabel(selectedFilter, customDateRange, lang),
+          style: TextStyle(
+            color: Colors.grey.shade600,
+            fontSize: 14,
+          ),
+        ),
+
+        const SizedBox(height: 20),
+
+        SizedBox(
+          height: 280,
+          child: dataMap.isEmpty
+              ? EmptyState(
+                  lang: lang,
+                  type: selectedType,
+                  filter: selectedFilter,
+                  filterLabel: _getFilterLabel(selectedFilter, customDateRange, lang),
+                )
+              : PieChart(
+                  PieChartData(
+                    sections: _buildSections(),
+                    sectionsSpace: 2,
+                    centerSpaceRadius: 50,
+                    pieTouchData: PieTouchData(
+                      touchCallback: (FlTouchEvent event, pieTouchResponse) {
+                        if (!event.isInterestedForInteractions ||
+                            pieTouchResponse == null ||
+                            pieTouchResponse.touchedSection == null) {
+                          onChartTouch(null);
+                          return;
+                        }
+                        onChartTouch(pieTouchResponse.touchedSection!.touchedSectionIndex);
+                      },
+                    ),
+                  ),
+                  swapAnimationDuration: const Duration(milliseconds: 300),
+                  swapAnimationCurve: Curves.easeInOut,
+                ),
+        ),
+      ],
+    );
+  }
+
+  List<PieChartSectionData> _buildSections() {
+    final entries = dataMap.entries.toList();
+
+    return List.generate(entries.length, (index) {
+      final entry = entries[index];
+      final percentage = totalAmount > 0
+          ? (entry.value / totalAmount) * 100
+          : 0;
+
+      final isTouched = index == touchedIndex;
+      final radius = isTouched ? 70.0 : 60.0;
+
+      return PieChartSectionData(
+        color: CategoryUtils.getColor(entry.key),
+        value: percentage.toDouble(),
+        title: '${percentage.toStringAsFixed(0)}%',
+        radius: radius,
+        titleStyle: TextStyle(
+          fontSize: isTouched ? 16 : 14,
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+        ),
+        badgePositionPercentageOffset: 0.98,
+      );
+    });
+  }
+
+  String _getFilterLabel(
+    report_enums.TimeFilter filter, 
+    DateTimeRange? customRange, 
+    LanguageService lang,
+  ) {
+    final dateFormat = DateFormat('dd MMM yyyy');
+    
+    switch (filter) {
+      case report_enums.TimeFilter.today:
+        return '${lang.translate(keys.TranslationKeys.today)} • ${dateFormat.format(DateTime.now())}';
+      case report_enums.TimeFilter.weekly:
+        final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+        return 'Last 7 days • ${dateFormat.format(weekAgo)} - ${dateFormat.format(DateTime.now())}';
+      case report_enums.TimeFilter.monthly:
+        final monthName = DateFormat.MMMM().format(DateTime.now());
+        return 'Month of $monthName';
+      case report_enums.TimeFilter.custom:
+        if (customRange != null) {
+          return '${dateFormat.format(customRange.start)} - ${dateFormat.format(customRange.end)}';
+        }
+        return lang.translate('filters.select_date_range');
+      case report_enums.TimeFilter.all:
+      
+        return lang.translate(keys.TranslationKeys.allTime);
+    }
+  }
+}
+
+class EmptyState extends StatelessWidget {
+  final LanguageService lang;
+  final trans_model.TransactionType type;
+  final report_enums.TimeFilter filter;
+  final String filterLabel;
+
+  const EmptyState({
+    super.key,
+    required this.lang,
+    required this.type,
+    required this.filter,
+    required this.filterLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -243,161 +556,182 @@ class _ReportScreenState extends State<ReportScreen> {
             color: Colors.grey.shade300,
           ),
           const SizedBox(height: 16),
-          Text(
-            lang.translate('no_data'),
-            style: const TextStyle(
-              fontSize: 16,
+          const Text(
+            'No Data Found',  // ✅ हार्डकोडेड for now
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
               color: Colors.grey,
             ),
           ),
           const SizedBox(height: 8),
           Text(
-            lang.isHindi 
-              ? 'चयनित फ़िल्टर के लिए कोई डेटा नहीं'
-              : 'No data for selected filters',
+            'Selected Filter: ${type == trans_model.TransactionType.income ? lang.translate(keys.TranslationKeys.income) : lang.translate(keys.TranslationKeys.expense)} • $filterLabel',
             style: TextStyle(
               fontSize: 14,
               color: Colors.grey.shade500,
             ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Add transactions to see reports',
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey.shade400,
+            ),
+            textAlign: TextAlign.center,
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _summaryCard(BuildContext context, String title, String value, Color color) {
+class CategoryListSection extends StatelessWidget {
+  final Map<trans_model.Category, double> dataMap;
+  final double totalAmount;
+  final trans_model.TransactionType selectedType;
+  final int? touchedIndex;
+  final LanguageService lang;
+  final NumberFormat currency;
+
+  const CategoryListSection({
+    super.key,
+    required this.dataMap,
+    required this.totalAmount,
+    required this.selectedType,
+    this.touchedIndex,
+    required this.lang,
+    required this.currency,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (dataMap.isEmpty) return const SizedBox();
+
+    final entries = dataMap.entries.toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          lang.translate(keys.TranslationKeys.categoryDetails),  // ✅ Updated
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 12),
+
+        ...List.generate(entries.length, (index) {
+          final entry = entries[index];
+          final percentage = totalAmount > 0 
+              ? (entry.value / totalAmount * 100).toStringAsFixed(1)
+              : '0.0';
+              
+          return CategoryItem(
+            category: entry.key,
+            amount: entry.value,
+            percentage: percentage,
+            isIncome: selectedType == trans_model.TransactionType.income,
+            lang: lang,
+            isHighlighted: index == touchedIndex,
+            currency: currency,
+          );
+        }),
+      ],
+    );
+  }
+}
+
+class CategoryItem extends StatelessWidget {
+  final trans_model.Category category;
+  final double amount;
+  final String percentage;
+  final bool isIncome;
+  final LanguageService lang;
+  final bool isHighlighted;
+  final NumberFormat currency;
+
+  const CategoryItem({
+    super.key,
+    required this.category,
+    required this.amount,
+    required this.percentage,
+    required this.isIncome,
+    required this.lang,
+    this.isHighlighted = false,
+    required this.currency,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final categoryName = _getCategoryName(category, lang);
+    final categoryColor = CategoryUtils.getColor(category);
+    final categoryIcon = CategoryUtils.getIcon(category);
+    
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                color: Colors.grey.shade600,
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: TextStyle(
-                color: color,
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
+      margin: const EdgeInsets.only(bottom: 8),
+      color: isHighlighted ? categoryColor.withValues(alpha: 0.1) : null,
+      child: ListTile(
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: categoryColor.withValues(alpha: 0.2),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(
+            categoryIcon,
+            color: categoryColor,
+            size: 20,
+          ),
+        ),
+        title: Text(
+          categoryName,
+          style: TextStyle(
+            fontWeight: FontWeight.w500,
+            color: isHighlighted ? categoryColor : null,
+          ),
+        ),
+        subtitle: Text('$percentage%'),
+        trailing: Text(
+          currency.format(amount),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+            color: isIncome ? const Color(0xFF00B894) : const Color(0xFFD63031),
+          ),
         ),
       ),
     );
   }
 
-  List<PieChartSectionData> _buildSections(
-      Map<trans_model.Category, double> dataMap, double total) {
-    return dataMap.entries.map((entry) {
-      final percentage = (entry.value / total) * 100;
-
-      return PieChartSectionData(
-        color: _getCategoryColor(entry.key),
-        value: entry.value,
-        title: total > 0 ? '${percentage.toStringAsFixed(0)}%' : '0%',
-        radius: 60,
-        titleStyle: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.bold,
-          color: Colors.white,
-        ),
-        badgePositionPercentageOffset: 0.98,
-      );
-    }).toList();
-  }
-
-  String _timeFilterLabel(TimeFilter filter, LanguageService lang) {
-    switch (filter) {
-      case TimeFilter.today:
-        return lang.translate('today');
-      case TimeFilter.weekly:
-        return lang.translate('weekly');
-      case TimeFilter.monthly:
-        return lang.translate('monthly');
-      case TimeFilter.all:
-      default:
-        return lang.translate('all_time');
-    }
-  }
-
-  Color _getCategoryColor(trans_model.Category cat) {
-    switch (cat) {
-      case trans_model.Category.food:
-        return Colors.orange.shade600;
-      case trans_model.Category.transport:
-        return Colors.blue.shade600;
-      case trans_model.Category.shopping:
-        return Colors.purple.shade600;
-      case trans_model.Category.bills:
-        return Colors.red.shade600;
-      case trans_model.Category.entertainment:
-        return Colors.pink.shade600;
-      case trans_model.Category.health:
-        return Colors.teal.shade600;
-      case trans_model.Category.education:
-        return Colors.indigo.shade600;
-      case trans_model.Category.salary:
-        return Colors.green.shade600;
-      case trans_model.Category.investment:
-        return Colors.lightGreen.shade600;
-      case trans_model.Category.gift:
-        return Colors.amber.shade600;
-      case trans_model.Category.other:
-      
-        return Colors.grey.shade600;
-    }
-  }
-
-  IconData _getCategoryIcon(trans_model.Category cat) {
-    switch (cat) {
-      case trans_model.Category.food:
-        return Icons.restaurant;
-      case trans_model.Category.transport:
-        return Icons.directions_car;
-      case trans_model.Category.shopping:
-        return Icons.shopping_bag;
-      case trans_model.Category.bills:
-        return Icons.receipt_long;
-      case trans_model.Category.entertainment:
-        return Icons.movie;
-      case trans_model.Category.health:
-        return Icons.medical_services;
-      case trans_model.Category.education:
-        return Icons.school;
-      case trans_model.Category.salary:
-        return Icons.payments;
-      case trans_model.Category.investment:
-        return Icons.trending_up;
-      case trans_model.Category.gift:
-        return Icons.card_giftcard;
-      case trans_model.Category.other:
-        return Icons.category;
-    }
-  }
-
   String _getCategoryName(trans_model.Category cat, LanguageService lang) {
-    final names = {
-      trans_model.Category.food: lang.isHindi ? 'खाना' : 'Food',
-      trans_model.Category.transport: lang.isHindi ? 'यातायात' : 'Transport',
-      trans_model.Category.shopping: lang.isHindi ? 'खरीदारी' : 'Shopping',
-      trans_model.Category.bills: lang.isHindi ? 'बिल' : 'Bills',
-      trans_model.Category.entertainment: lang.isHindi ? 'मनोरंजन' : 'Entertainment',
-      trans_model.Category.health: lang.isHindi ? 'स्वास्थ्य' : 'Health',
-      trans_model.Category.education: lang.isHindi ? 'शिक्षा' : 'Education',
-      trans_model.Category.salary: lang.isHindi ? 'वेतन' : 'Salary',
-      trans_model.Category.investment: lang.isHindi ? 'निवेश' : 'Investment',
-      trans_model.Category.gift: lang.isHindi ? 'उपहार' : 'Gift',
-      trans_model.Category.other: lang.isHindi ? 'अन्य' : 'Other',
-    };
-    
-    return names[cat] ?? cat.name;
+    switch (cat) {
+      case trans_model.Category.food:
+        return lang.translate(keys.TranslationKeys.food);
+      case trans_model.Category.transport:
+        return lang.translate(keys.TranslationKeys.transport);
+      case trans_model.Category.shopping:
+        return lang.translate(keys.TranslationKeys.shopping);
+      case trans_model.Category.bills:
+        return lang.translate(keys.TranslationKeys.bills);
+      case trans_model.Category.entertainment:
+        return lang.translate(keys.TranslationKeys.entertainment);
+      case trans_model.Category.health:
+        return lang.translate(keys.TranslationKeys.health);
+      case trans_model.Category.education:
+        return lang.translate(keys.TranslationKeys.education);
+      case trans_model.Category.salary:
+        return 'Salary';  // ✅ Note: इस key को TranslationKeys में add करें
+      case trans_model.Category.investment:
+        return 'Investment';  // ✅ Note: इस key को TranslationKeys में add करें
+      case trans_model.Category.gift:
+        return 'Gift';  // ✅ Note: इस key को TranslationKeys में add करें
+      case trans_model.Category.other:
+        return lang.translate(keys.TranslationKeys.other);
+    }
   }
 }

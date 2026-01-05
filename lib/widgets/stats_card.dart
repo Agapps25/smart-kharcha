@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
-import '../services/language_service.dart';
+import '../localization/language_service.dart';
 
 class StatsCard extends StatelessWidget {
   final double balance;
